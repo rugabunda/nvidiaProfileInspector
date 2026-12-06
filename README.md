@@ -135,12 +135,19 @@ write to the driver profile database.
 multi-word setting names do not need quoting; quote values that contain spaces.
 `--json` produces machine-readable output for the listing and get commands.
 
+`-listSettings` also supports `--group <text>` (filter by group name),
+`--state user|nvidia` (only user overrides or NVIDIA predefined values),
+`--changed` (only settings active in the profile), and `--regex` (treat the
+filter text as a .NET regular expression). Filters combine with AND.
+
 Examples:
 
 ```powershell
 nvidiaProfileInspector.exe -listProfiles
 nvidiaProfileInspector.exe -listProfiles cyberpunk
 nvidiaProfileInspector.exe -listSettings "GLOBAL" --filter "frame"
+nvidiaProfileInspector.exe -listSettings "GLOBAL" --group DLSS --state user
+nvidiaProfileInspector.exe -listSettings "GLOBAL" --changed --filter "DLSS|Frame" --regex
 nvidiaProfileInspector.exe -getSetting "GLOBAL" "Frame Rate Limiter"
 nvidiaProfileInspector.exe -setSetting "GLOBAL" "Frame Rate Limiter" 0x0000003C
 nvidiaProfileInspector.exe -getSetting "GLOBAL" 0x10834F81 --json

@@ -16,6 +16,13 @@ namespace nvidiaProfileInspector.Cli
         DeleteSetting,
     }
 
+    internal enum CliStateFilter
+    {
+        Any,
+        User,
+        Nvidia,
+    }
+
     /// <summary>
     /// Parses the command line switches that select a headless CLI operation. The switches
     /// use the app's existing single-dash style; the long "--name" forms are accepted too.
@@ -71,6 +78,14 @@ namespace nvidiaProfileInspector.Cli
 
         public string Filter { get; private set; }
 
+        public string Group { get; private set; }
+
+        public CliStateFilter StateFilter { get; private set; }
+
+        public bool Changed { get; private set; }
+
+        public bool UseRegex { get; private set; }
+
         public bool HasErrors => Errors.Count > 0;
 
         public static bool IsCliInvocation(IEnumerable<string> args)
@@ -117,13 +132,47 @@ namespace nvidiaProfileInspector.Cli
 
                 if (IsSwitch(token, "filter"))
                 {
-                    if (index + 1 >= tokens.Count)
-                    {
-                        result.Errors.Add("The --filter option requires a value.");
+                    if (!TryReadValue(tokens, ref index, result, "filter", out var filter))
                         continue;
-                    }
 
-                    result.Filter = tokens[++index];
+                    result.Filter = filter;
+                    continue;
+                }
+
+                if (IsSwitch(token, "group"))
+                {
+                    if (!TryReadValue(tokens, ref index, result, "group", out var group))
+                        continue;
+
+                    result.Group = group;
+                    continue;
+                }
+
+                if (IsSwitch(token, "state"))
+                {
+                    if (!TryReadValue(tokens, ref index, result, "state", out var state))
+                        continue;
+
+                    if (string.Equals(state, "user", StringComparison.OrdinalIgnoreCase))
+                        result.StateFilter = CliStateFilter.User;
+                    else if (string.Equals(state, "nvidia", StringComparison.OrdinalIgnoreCase))
+                        result.StateFilter = CliStateFilter.Nvidia;
+                    else if (string.Equals(state, "any", StringComparison.OrdinalIgnoreCase))
+                        result.StateFilter = CliStateFilter.Any;
+                    else
+                        result.Errors.Add("The --state option must be 'user' or 'nvidia'.");
+                    continue;
+                }
+
+                if (IsSwitch(token, "changed"))
+                {
+                    result.Changed = true;
+                    continue;
+                }
+
+                if (IsSwitch(token, "regex"))
+                {
+                    result.UseRegex = true;
                     continue;
                 }
 
@@ -153,6 +202,19 @@ namespace nvidiaProfileInspector.Cli
         {
             return IsOptionToken(token) &&
                    string.Equals(NormalizeSwitch(token), name, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryReadValue(List<string> tokens, ref int index, CliCommandLine result, string name, out string value)
+        {
+            value = null;
+            if (index + 1 >= tokens.Count)
+            {
+                result.Errors.Add($"The --{name} option requires a value.");
+                return false;
+            }
+
+            value = tokens[++index];
+            return true;
         }
 
         private static bool IsOptionToken(string token)

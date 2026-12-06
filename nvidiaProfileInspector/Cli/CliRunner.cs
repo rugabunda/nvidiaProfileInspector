@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace nvidiaProfileInspector.Cli
 {
@@ -120,8 +121,8 @@ namespace nvidiaProfileInspector.Cli
             string baseProfileName = null;
             var names = settingsService.GetProfileNames(ref baseProfileName);
 
-            if (!string.IsNullOrWhiteSpace(filter))
-                names = names.Where(name => name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            var matches = CreateTextPredicate(filter, cli.UseRegex);
+            names = names.Where(matches).ToList();
 
             if (cli.Json)
             {
@@ -151,8 +152,7 @@ namespace nvidiaProfileInspector.Cli
                 ? settingsService.GetAllSettings(profileName)
                 : settingsService.GetAssignedSettings(profileName);
 
-            if (!string.IsNullOrWhiteSpace(cli.Filter))
-                items = items.Where(item => MatchesFilter(item, cli.Filter)).ToList();
+            items = items.Where(CreateSettingPredicate(cli)).ToList();
 
             if (cli.Json)
             {
@@ -354,16 +354,61 @@ namespace nvidiaProfileInspector.Cli
         }
 
         // Same matching the UI uses: case-insensitive substring over the setting name,
-        // its alternate names, and the hex setting id.
-        private static bool MatchesFilter(SettingItem item, string filter)
+        // its alternate names, and the hex setting id (or a regex over the same fields).
+        private static Func<SettingItem, bool> CreateSettingPredicate(CliCommandLine cli)
         {
-            if ((item.SettingText ?? "").IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
-                return true;
+            var hasTextFilter = !string.IsNullOrWhiteSpace(cli.Filter);
+            var matchesText = CreateTextPredicate(cli.Filter, cli.UseRegex);
+            var group = cli.Group;
+            var state = cli.StateFilter;
+            var changed = cli.Changed;
 
-            if ((item.AlternateNames ?? "").IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
-                return true;
+            return item =>
+            {
+                if (changed && item.State == SettingState.NotAssiged)
+                    return false;
 
-            return FormatSettingId(item.SettingId).IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (state == CliStateFilter.User && item.State != SettingState.UserdefinedSetting)
+                    return false;
+
+                if (state == CliStateFilter.Nvidia && item.State != SettingState.NvidiaSetting)
+                    return false;
+
+                if (!string.IsNullOrWhiteSpace(group) &&
+                    (item.GroupName ?? "").IndexOf(group, StringComparison.OrdinalIgnoreCase) < 0)
+                    return false;
+
+                if (!hasTextFilter)
+                    return true;
+
+                return matchesText(item.SettingText) ||
+                       matchesText(item.AlternateNames) ||
+                       matchesText(FormatSettingId(item.SettingId));
+            };
+        }
+
+        private static Func<string, bool> CreateTextPredicate(string filter, bool useRegex)
+        {
+            if (string.IsNullOrWhiteSpace(filter))
+                return _ => true;
+
+            if (!useRegex)
+                return value => (value ?? "").IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+
+            var regex = CreateRegex(filter);
+            return value => regex.IsMatch(value ?? "");
+        }
+
+        private static Regex CreateRegex(string pattern)
+        {
+            try
+            {
+                return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ArgumentException($"Invalid regular expression '{pattern}': {ex.Message}");
+            }
         }
 
         private static string FormatValue(SettingItem item)
@@ -498,11 +543,14 @@ namespace nvidiaProfileInspector.Cli
             writer.WriteLine("               String and binary settings accept their usual text/hex forms.");
             writer.WriteLine();
             writer.WriteLine("Options:");
-            writer.WriteLine("  --all        With -listSettings, include every known setting, not just active ones.");
-            writer.WriteLine("  --filter <text>");
-            writer.WriteLine("               Only show entries whose name, alternate names, or id contains text.");
-            writer.WriteLine("  --json       Machine readable output for the list and get commands.");
-            writer.WriteLine("  -h, --help   Show this help.");
+            writer.WriteLine("  --all           With -listSettings, include every known setting, not just active ones.");
+            writer.WriteLine("  --filter <text> Only show entries whose name, alternate names, or id contains text.");
+            writer.WriteLine("  --group <text>  With -listSettings, only groups whose name contains text.");
+            writer.WriteLine("  --state <s>     With -listSettings, only 'user' overrides or 'nvidia' predefined values.");
+            writer.WriteLine("  --changed       With -listSettings, only settings active in the profile.");
+            writer.WriteLine("  --regex         Treat the filter text as a .NET regular expression.");
+            writer.WriteLine("  --json          Machine readable output for the list and get commands.");
+            writer.WriteLine("  -h, --help      Show this help.");
             writer.WriteLine();
             writer.WriteLine("Note: writing settings requires an elevated (administrator) process.");
             writer.WriteLine("Example:");
