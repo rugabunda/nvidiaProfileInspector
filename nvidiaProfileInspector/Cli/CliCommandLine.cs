@@ -69,6 +69,8 @@ namespace nvidiaProfileInspector.Cli
 
         public bool Json { get; private set; }
 
+        public string Filter { get; private set; }
+
         public bool HasErrors => Errors.Count > 0;
 
         public static bool IsCliInvocation(IEnumerable<string> args)
@@ -82,9 +84,11 @@ namespace nvidiaProfileInspector.Cli
         public static CliCommandLine Parse(IEnumerable<string> args)
         {
             var result = new CliCommandLine();
+            var tokens = (args ?? Enumerable.Empty<string>()).ToList();
 
-            foreach (var rawToken in args ?? Enumerable.Empty<string>())
+            for (var index = 0; index < tokens.Count; index++)
             {
+                var rawToken = tokens[index];
                 if (string.IsNullOrWhiteSpace(rawToken))
                     continue;
 
@@ -108,6 +112,18 @@ namespace nvidiaProfileInspector.Cli
                 if (IsSwitch(token, "json"))
                 {
                     result.Json = true;
+                    continue;
+                }
+
+                if (IsSwitch(token, "filter"))
+                {
+                    if (index + 1 >= tokens.Count)
+                    {
+                        result.Errors.Add("The --filter option requires a value.");
+                        continue;
+                    }
+
+                    result.Filter = tokens[++index];
                     continue;
                 }
 

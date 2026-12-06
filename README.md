@@ -123,8 +123,8 @@ write to the driver profile database.
 
 | Command | Description |
 | --- | --- |
-| `-listProfiles` | Lists all profile names. Use `GLOBAL` for the global driver profile. |
-| `-listSettings <profile> [--all]` | Lists the settings active in a profile. `--all` includes every known setting. |
+| `-listProfiles [filter]` | Lists profile names, optionally filtered by a case-insensitive substring. Use `GLOBAL` for the global driver profile. |
+| `-listSettings <profile> [--all] [--filter <text>]` | Lists the settings active in a profile. `--all` includes every known setting; `--filter` matches name, alternate names, or id. |
 | `-getSetting <profile> <setting>` | Prints a setting's effective value. |
 | `-setSetting <profile> <setting> <value>` | Writes a value to a setting and saves the profile. |
 | `-resetSetting <profile> <setting>` | Restores the setting to its NVIDIA/default value. |
@@ -139,7 +139,8 @@ Examples:
 
 ```powershell
 nvidiaProfileInspector.exe -listProfiles
-nvidiaProfileInspector.exe -listSettings "GLOBAL"
+nvidiaProfileInspector.exe -listProfiles cyberpunk
+nvidiaProfileInspector.exe -listSettings "GLOBAL" --filter "frame"
 nvidiaProfileInspector.exe -getSetting "GLOBAL" "Frame Rate Limiter"
 nvidiaProfileInspector.exe -setSetting "GLOBAL" "Frame Rate Limiter" 0x0000003C
 nvidiaProfileInspector.exe -getSetting "GLOBAL" 0x10834F81 --json

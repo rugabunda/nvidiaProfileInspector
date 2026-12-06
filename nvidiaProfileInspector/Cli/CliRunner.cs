@@ -113,11 +113,15 @@ namespace nvidiaProfileInspector.Cli
 
         private static int ListProfiles(DrsSettingsService settingsService, CliCommandLine cli)
         {
-            if (cli.Positionals.Count > 0)
-                return UsageError("The -listProfiles command does not take arguments.");
+            var filter = cli.Positionals.Count > 0
+                ? string.Join(" ", cli.Positionals)
+                : cli.Filter;
 
             string baseProfileName = null;
             var names = settingsService.GetProfileNames(ref baseProfileName);
+
+            if (!string.IsNullOrWhiteSpace(filter))
+                names = names.Where(name => name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
 
             if (cli.Json)
             {
@@ -137,8 +141,8 @@ namespace nvidiaProfileInspector.Cli
 
         private static int ListSettings(DrsSettingsService settingsService, CliCommandLine cli)
         {
-            if (cli.Positionals.Count < 1)
-                return UsageError("The -listSettings command requires a profile name.");
+            if (cli.Positionals.Count != 1)
+                return UsageError("The -listSettings command requires exactly one profile name.");
 
             if (!TryResolveProfile(settingsService, cli.Positionals[0], out var profileName))
                 return ExitRuntime;
@@ -146,6 +150,9 @@ namespace nvidiaProfileInspector.Cli
             var items = cli.All
                 ? settingsService.GetAllSettings(profileName)
                 : settingsService.GetAssignedSettings(profileName);
+
+            if (!string.IsNullOrWhiteSpace(cli.Filter))
+                items = items.Where(item => MatchesFilter(item, cli.Filter)).ToList();
 
             if (cli.Json)
             {
@@ -346,6 +353,19 @@ namespace nvidiaProfileInspector.Cli
             return "0x" + settingId.ToString("X8", CultureInfo.InvariantCulture);
         }
 
+        // Same matching the UI uses: case-insensitive substring over the setting name,
+        // its alternate names, and the hex setting id.
+        private static bool MatchesFilter(SettingItem item, string filter)
+        {
+            if ((item.SettingText ?? "").IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            if ((item.AlternateNames ?? "").IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            return FormatSettingId(item.SettingId).IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         private static string FormatValue(SettingItem item)
         {
             if (string.IsNullOrEmpty(item.ValueText) || item.ValueText == item.ValueRaw)
@@ -458,8 +478,8 @@ namespace nvidiaProfileInspector.Cli
             writer.WriteLine("NVIDIA PROFILE INSPECTOR - command line");
             writer.WriteLine();
             writer.WriteLine("Usage:");
-            writer.WriteLine("  nvidiaProfileInspector.exe -listProfiles");
-            writer.WriteLine("  nvidiaProfileInspector.exe -listSettings <profile> [--all]");
+            writer.WriteLine("  nvidiaProfileInspector.exe -listProfiles [filter]");
+            writer.WriteLine("  nvidiaProfileInspector.exe -listSettings <profile> [--all] [--filter <text>]");
             writer.WriteLine("  nvidiaProfileInspector.exe -getSetting   <profile> <setting>");
             writer.WriteLine("  nvidiaProfileInspector.exe -setSetting   <profile> <setting> <value>");
             writer.WriteLine("  nvidiaProfileInspector.exe -resetSetting <profile> <setting>");
@@ -479,6 +499,8 @@ namespace nvidiaProfileInspector.Cli
             writer.WriteLine();
             writer.WriteLine("Options:");
             writer.WriteLine("  --all        With -listSettings, include every known setting, not just active ones.");
+            writer.WriteLine("  --filter <text>");
+            writer.WriteLine("               Only show entries whose name, alternate names, or id contains text.");
             writer.WriteLine("  --json       Machine readable output for the list and get commands.");
             writer.WriteLine("  -h, --help   Show this help.");
             writer.WriteLine();
